@@ -1,0 +1,4 @@
+[mcp_servers.devlens]
+command = "uv"
+args = ["run", "--locked", "python", "devlens_mcp.py"]
+cwd = "."

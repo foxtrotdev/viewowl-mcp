@@ -1,0 +1,75 @@
+import asyncio
+import base64
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from devlens_mcp import CaptureError, element_details, find_elements, read_report, read_screenshot
+from verify_capture import verify
+
+
+class CaptureTest(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.path = Path(workspace.name) / "capture.zip"
+        self.report = {
+            "tool": "DevLens",
+            "schema": 1,
+            "capturedAt": 17,
+            "targetPackage": "com.example.settings",
+            "windows": [{
+                "root": {
+                    "uid": 1, "className": "Layout", "visible": True,
+                    "children": [
+                        {"uid": 2, "parentUid": 1, "text": "Notifications",
+                         "visible": True, "viewId": "id/title", "bounds": [0, 0, 1, 1]},
+                        {"uid": 3, "text": "Notifications", "visible": False},
+                        {"uid": 4, "text": "secret", "visible": True, "password": True},
+                    ],
+                },
+            }],
+        }
+
+    def write(self, screenshot_name=None):
+        with zipfile.ZipFile(self.path, "w") as archive:
+            archive.writestr("report.json", json.dumps(self.report))
+            if screenshot_name:
+                archive.writestr(screenshot_name, b"\x89PNG\r\n\x1a\n" + b"fixture")
+
+    def test_search_returns_visible_results_and_element_ancestry(self):
+        self.write()
+        report = read_report(self.path)
+        self.assertEqual([2], [element["uid"] for element in find_elements(report, "notifications", 10, True)])
+        self.assertEqual([2, 3], [element["uid"] for element in find_elements(report, "notifications", 10, False)])
+        self.assertEqual([1], [node["uid"] for node in element_details(report, 2)["ancestors"]])
+        self.assertEqual([], find_elements(report, "secret", 10, True))
+        self.assertNotIn("text", element_details(report, 4)["element"])
+
+    def test_screenshot_is_read_from_the_bundle_and_ignores_report_paths(self):
+        self.report["screenshotPath"] = "/phone/cache/screenshot.png"
+        self.write("screenshot.png")
+        self.assertTrue(read_screenshot(self.path).startswith(b"\x89PNG"))
+        self.write("../screenshot.png")
+        with self.assertRaises(CaptureError):
+            read_screenshot(self.path)
+
+    def test_rejects_an_unsupported_report_schema(self):
+        self.report["schema"] = 99
+        self.write()
+        with self.assertRaises(CaptureError):
+            read_report(self.path)
+    def test_stdio_delivers_structured_details_and_the_png(self):
+        self.report["screenshotPath"] = "screenshot.png"
+        self.report["nodeCount"] = 4
+        self.report["device"] = {"widthPx": 1, "heightPx": 1}
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+            "/x8AAwMCAO+jN1sAAAAASUVORK5CYII="
+        )
+        with zipfile.ZipFile(self.path, "w") as archive:
+            archive.writestr("report.json", json.dumps(self.report))
+            archive.writestr("screenshot.png", png)
+        asyncio.run(verify(self.path, "com.example.settings", "Notifications"))

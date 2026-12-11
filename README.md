@@ -101,6 +101,13 @@ server against a capture and compares the returned PNG with the one in the ZIP.
 - The server is read-only: it never taps, scrolls, or changes the inspected app.
 - Live capture needs the ADB connection and an unlocked screen.
 
+## Contributing
+
+- Issues: [Issues](../../issues) — bug and feature templates.
+- Code changes: [CONTRIBUTING](CONTRIBUTING.md).
+- Security problems: report privately via [SECURITY](SECURITY.md).
+- Android app: [github.com/foxtrotdev/viewowl](https://github.com/foxtrotdev/viewowl).
+
 ## License
 
 [MIT](LICENSE). ViewOwl app: [github.com/foxtrotdev/viewowl](https://github.com/foxtrotdev/viewowl).

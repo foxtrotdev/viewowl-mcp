@@ -11,7 +11,7 @@ from mcp import Client, StdioServerParameters
 
 
 async def verify(serial, output, language):
-    server = Path(__file__).with_name("devlens_mcp.py")
+    server = Path(__file__).with_name("viewowl_mcp.py")
     output.mkdir(parents=True, exist_ok=True)
     captures = []
     labels = ("Wyświetlacz", "Dostępność") if language == "pl" else ("Display", "Accessibility")
@@ -49,7 +49,7 @@ async def verify(serial, output, language):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Verify live DevLens by opening two Android Settings screens.")
+    parser = argparse.ArgumentParser(description="Verify live ViewOwl by opening two Android Settings screens.")
     parser.add_argument("serial")
     parser.add_argument("output", type=Path)
     parser.add_argument("--language", choices=("pl", "en"), default="pl")

@@ -20,9 +20,6 @@ MAX_ENTRY_BYTES = 32 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 DEFAULT_CAPTURE = Path(__file__).resolve().parent / "captures" / "latest.zip"
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
-DEBUG_PACKAGE = "com.pc.devlens.debug"
-LIVE_RECEIVER = f"{DEBUG_PACKAGE}/com.pc.devlens.debug.LiveCaptureReceiver"
-LIVE_ACTION = "com.pc.devlens.DEBUG_CAPTURE_LIVE"
 LIVE_REPLY = re.compile(rb'^Broadcast completed: result=(-?\d+)(?:, data="([^"\r\n]*)")?', re.M)
 LIVE_ZIP = re.compile(rb"live-[a-f0-9]{32}\.zip")
 
@@ -41,18 +38,18 @@ def read_entry(path, name):
                 raise CaptureError(f"Invalid capture entry: {name}.")
             return archive.read(matches[0])
     except FileNotFoundError as error:
-        raise CaptureError("Export a capture from DevLens and place it at the configured ZIP path.") from error
+        raise CaptureError("Export a capture from ViewOwl and place it at the configured ZIP path.") from error
     except (OSError, RuntimeError, zipfile.BadZipFile) as error:
-        raise CaptureError("Could not read the DevLens capture ZIP.") from error
+        raise CaptureError("Could not read the capture ZIP.") from error
 
 
 def read_report(path):
     try:
         report = json.loads(read_entry(path, REPORT_NAME))
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
-        raise CaptureError("Invalid DevLens report JSON.") from error
-    if not isinstance(report, dict) or report.get("tool") != "DevLens" or report.get("schema") != 1:
-        raise CaptureError("Unsupported DevLens report schema.")
+        raise CaptureError("Invalid capture report JSON.") from error
+    if not isinstance(report, dict) or report.get("tool") not in ("ViewOwl", "DevLens") or report.get("schema") != 1:
+        raise CaptureError("Unsupported capture report schema.")
     if not isinstance(report.get("capturedAt"), int) or not isinstance(report.get("windows"), list):
         raise CaptureError("The report is missing its capture timestamp or window list.")
     return report
@@ -141,7 +138,7 @@ def adb(*arguments):
     except subprocess.TimeoutExpired as error:
         raise CaptureError("The Android device stopped responding over ADB. Reconnect and retry.") from error
     except (OSError, subprocess.CalledProcessError) as error:
-        raise CaptureError("ADB could not read from the Android device. Check the connection and DevLens DEBUG.") from error
+        raise CaptureError("ADB could not read from the Android device. Check the connection and ViewOwl DEBUG.") from error
 
 
 def adb_device(device):
@@ -165,23 +162,32 @@ def adb_device(device):
 
 def live_zip(serial):
     device = ("-s", serial)
-    reply = adb(*device, "shell", "am", "broadcast", "-n", LIVE_RECEIVER, "-a", LIVE_ACTION)
+    packages = adb(*device, "shell", "pm", "list", "packages", "com.pc.").decode().splitlines()
+    app = next((name for name in ("viewowl", "devlens") if f"package:com.pc.{name}.debug" in packages), None)
+    if app is None:
+        raise CaptureError("Install ViewOwl DEBUG and enable its accessibility service.")
+
+    namespace = f"com.pc.{app}"
+    package = f"{namespace}.debug"
+    receiver = f"{package}/{namespace}.debug.LiveCaptureReceiver"
+    action = f"{namespace}.DEBUG_CAPTURE_LIVE"
+    reply = adb(*device, "shell", "am", "broadcast", "-n", receiver, "-a", action)
     match = LIVE_REPLY.search(reply)
     if not match:
-        raise CaptureError("No live capture response. Install a DevLens DEBUG build with MCP live support.")
+        raise CaptureError("No live capture response. Install a ViewOwl DEBUG build with MCP live support.")
     code, data = match.groups()
     if code != b"-1" or not data or not LIVE_ZIP.fullmatch(data):
         reason = data.decode(errors="replace") if code == b"0" and data else None
-        raise CaptureError(reason or "Live capture unavailable. Install the latest DevLens DEBUG and enable its accessibility service.")
-    path = f"cache/devlens-live/{data.decode('ascii')}"
+        raise CaptureError(reason or "Live capture unavailable. Install ViewOwl DEBUG and enable its accessibility service.")
+    path = f"cache/{app}-live/{data.decode('ascii')}"
     try:
-        bundle = adb(*device, "exec-out", "run-as", DEBUG_PACKAGE, "cat", path)
+        bundle = adb(*device, "exec-out", "run-as", package, "cat", path)
         if len(bundle) > 2 * MAX_ENTRY_BYTES:
             raise CaptureError("The live capture is too large.")
         return bundle
     finally:
         try:
-            adb(*device, "shell", "run-as", DEBUG_PACKAGE, "rm", "-f", path)
+            adb(*device, "shell", "run-as", package, "rm", "-f", path)
         except CaptureError:
             pass
 
@@ -202,7 +208,7 @@ def summarize(report):
 
 
 def create_server(capture):
-    server = MCPServer("DevLens")
+    server = MCPServer("viewowl", title="ViewOwl")
     live = None
     capture_lock = threading.Lock()
 
@@ -214,7 +220,7 @@ def create_server(capture):
 
     @server.tool(annotations=READ_ONLY)
     def screen_summary() -> dict[str, Any]:
-        """Summarize the last successful DevLens capture. Bounds are in screen pixels."""
+        """Summarize the last successful ViewOwl capture. Bounds are in screen pixels."""
         cached = live
         return {
             **summarize(report_for(cached or capture, None)),
@@ -265,8 +271,8 @@ def create_server(capture):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Serve a local DevLens capture over MCP stdio.")
-    parser.add_argument("--capture", type=Path, default=DEFAULT_CAPTURE, help="Path to the exported DevLens ZIP.")
+    parser = argparse.ArgumentParser(description="Serve a local ViewOwl capture over MCP stdio.")
+    parser.add_argument("--capture", type=Path, default=DEFAULT_CAPTURE, help="Path to the exported capture ZIP.")
     args = parser.parse_args()
     create_server(args.capture).run(transport="stdio")
 

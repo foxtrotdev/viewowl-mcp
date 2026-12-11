@@ -7,17 +7,19 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
-from devlens_mcp import read_screenshot
+from viewowl_mcp import read_screenshot
 
 
 async def verify(capture, expected_package, query):
-    server = Path(__file__).with_name("devlens_mcp.py")
+    server = Path(__file__).with_name("viewowl_mcp.py")
     connection = StdioServerParameters(command=sys.executable, args=[str(server), "--capture", str(capture)])
     async with Client(connection) as client:
+        assert client.server_info is not None
+        assert client.server_info.name == "viewowl" and client.server_info.title == "ViewOwl", client.server_info
         tools = await client.list_tools()
         names = {tool.name for tool in tools.tools}
         assert names == {"screen_summary", "search_elements", "get_element", "get_screenshot", "capture_live_screen"}
-        print(f"MCP handshake: {len(names)} tools")
+        print(f"MCP handshake: {client.server_info.title} ({client.server_info.name}), {len(names)} tools")
 
         result = await client.call_tool("screen_summary", {})
         assert not result.is_error
@@ -52,7 +54,7 @@ async def verify(capture, expected_package, query):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Verify the DevLens server over an actual MCP stdio connection.")
+    parser = argparse.ArgumentParser(description="Verify the ViewOwl server over an actual MCP stdio connection.")
     parser.add_argument("capture", type=Path)
     parser.add_argument("--package", required=True)
     parser.add_argument("--query", required=True)

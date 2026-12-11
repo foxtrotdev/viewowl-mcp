@@ -1,4 +1,4 @@
-# DevLens MCP
+# ViewOwl MCP
 
 A local MCP server for inspecting Android interfaces. It reads a view tree
 from `report.json` and an optional `screenshot.png` in a capture ZIP.
@@ -10,16 +10,17 @@ repository.
 
 ```sh
 rtk uv sync --locked
-rtk uv run --locked python devlens_mcp.py
+rtk uv run --locked python viewowl_mcp.py
 ```
 
 In a trusted Codex project, `.codex/config.toml` registers the server as
-`devlens`. Codex starts the server and communicates through stdio.
+`viewowl` with the display name **ViewOwl**. Codex starts the server and
+communicates through stdio.
 
 ## Capture the current screen over ADB
 
 On the Mac, make `adb` available on the MCP server's PATH. On an unlocked
-phone running Android 11 or later, enable the DevLens DEBUG accessibility
+phone running Android 11 or later, enable the ViewOwl DEBUG accessibility
 service and open the screen you want to inspect.
 
 - `capture_live_screen` fetches one current screenshot and report. If
@@ -34,7 +35,7 @@ service and open the screen you want to inspect.
 
 ## Read an exported capture
 
-In DevLens, select **More → Share capture (ZIP)** and place the exported file
+In ViewOwl, select **More → Share capture (ZIP)** and place the exported file
 at `captures/latest.zip`. Use `--capture /path/to/capture.zip` to read a
 different archive.
 

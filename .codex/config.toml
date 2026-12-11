@@ -1,4 +1,4 @@
-[mcp_servers.devlens]
+[mcp_servers.viewowl]
 command = "uv"
-args = ["run", "--locked", "python", "devlens_mcp.py"]
+args = ["run", "--locked", "python", "viewowl_mcp.py"]
 cwd = "."

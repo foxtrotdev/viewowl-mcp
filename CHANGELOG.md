@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+Features
+
+• The server appears as ViewOwl and uses the `viewowl` identifier in Codex.
+• Live capture uses ViewOwl DEBUG and supports earlier DevLens DEBUG builds.
+
+Fixes
+
+• Accepts ViewOwl reports while keeping previously exported captures readable.
+
 ## 0.2.0
 
 Features

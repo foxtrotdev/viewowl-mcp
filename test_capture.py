@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from devlens_mcp import CaptureError, element_details, find_elements, read_report, read_screenshot
+from viewowl_mcp import CaptureError, element_details, find_elements, read_report, read_screenshot
 from verify_capture import verify
 
 

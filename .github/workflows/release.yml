@@ -24,8 +24,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install uv
-        run: python3 -m pip install --user "uv>=0.8,<1"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.7'
 
       - name: Verify tag matches package version
         run: |
@@ -37,10 +39,7 @@ jobs:
           fi
 
       - name: Test and build
-        run: |
-          uv sync --locked
-          uv run --locked python -m unittest discover -v
-          uv build
+        run: ./scripts/build-package.sh
 
       - name: Extract release notes
         run: |

@@ -1,5 +1,10 @@
 # ViewOwl MCP
 
+[![CI](https://github.com/foxtrotdev/viewowl-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/foxtrotdev/viewowl-mcp/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/foxtrotdev/viewowl-mcp)](https://github.com/foxtrotdev/viewowl-mcp/releases)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/downloads/)
+[![MIT license](https://img.shields.io/badge/license-MIT-FCA311)](LICENSE)
+
 Local [MCP](https://modelcontextprotocol.io) server that lets an AI agent read
 an Android screen the same way [ViewOwl](https://github.com/foxtrotdev/viewowl)
 does: app summary, view hierarchy, element properties, and a PNG screenshot.
@@ -85,6 +90,14 @@ On Android 8–10 the ZIP contains the report without a PNG. When `screen_summar
 reports `has_screenshot: false`, use `search_elements` and `get_element` to inspect the view tree.
 
 The `captures/` directory is ignored by Git.
+
+## Build and download
+
+Run `./scripts/build-package.sh` to test the server and build its wheel and
+source archive in `dist/`. For a development build, download `viewowl-mcp-dist`
+from a completed [CI run](https://github.com/foxtrotdev/viewowl-mcp/actions/workflows/ci.yml).
+Versioned packages are published on [Releases](https://github.com/foxtrotdev/viewowl-mcp/releases).
+The companion Android app provides both live captures and ZIP exports. [Get ViewOwl](https://github.com/foxtrotdev/ViewOwl)
 
 ## Verification
 

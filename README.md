@@ -5,19 +5,24 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/downloads/)
 [![MIT license](https://img.shields.io/badge/license-MIT-FCA311)](LICENSE)
 
-Local [MCP](https://modelcontextprotocol.io) server that lets an AI agent read
-an Android screen the same way [ViewOwl](https://github.com/foxtrotdev/viewowl)
-does: app summary, view hierarchy, element properties, and a PNG screenshot.
+Run this [Model Context Protocol](https://modelcontextprotocol.io) server on your
+computer to let an AI assistant search an Android view hierarchy, read element
+properties and display a screenshot when available. The companion
+[ViewOwl Android app](https://github.com/foxtrotdev/ViewOwl) captures the screen on the device.
 
-It reads a capture ZIP produced by the app (`report.json` and an optional `screenshot.png`)
-or pulls the current screen from the phone over ADB.
+| Input | What you need |
+| --- | --- |
+| Exported ZIP | In ViewOwl, open the inspector and choose **Share capture (ZIP)**. Copy the file to your computer. You can disconnect the device and keep exploring the capture. |
+| Live screen | Connect an Android 11+ device over ADB, install **ViewOwl DEBUG** and enable its accessibility service. The assistant can then request a fresh capture. |
+
+For example, capture Android’s Display settings and ask your assistant to find
+“Brightness level” and report its bounds. The server exposes the same search
+for both inputs.
 
 ## Requirements
 
-- Python 3.11 or later and [uv](https://docs.astral.sh/uv/).
-- `adb` available on `PATH`.
-- A phone with Android 11+ and the **ViewOwl DEBUG** accessibility service
-  enabled, when you want live captures.
+Install Python 3.11 or later and [uv](https://docs.astral.sh/uv/). Live capture
+also requires `adb` on your computer’s `PATH`.
 
 ## Run
 
@@ -97,7 +102,6 @@ Run `./scripts/build-package.sh` to test the server and build its wheel and
 source archive in `dist/`. For a development build, download `viewowl-mcp-dist`
 from a completed [CI run](https://github.com/foxtrotdev/viewowl-mcp/actions/workflows/ci.yml).
 Versioned packages are published on [Releases](https://github.com/foxtrotdev/viewowl-mcp/releases).
-The companion Android app provides both live captures and ZIP exports. [Get ViewOwl](https://github.com/foxtrotdev/ViewOwl)
 
 ## Verification
 

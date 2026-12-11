@@ -162,12 +162,12 @@ def adb_device(device):
 
 def live_zip(serial):
     device = ("-s", serial)
-    packages = adb(*device, "shell", "pm", "list", "packages", "m.mokrzycki.").decode().splitlines()
-    app = next((name for name in ("viewowl", "devlens") if f"package:m.mokrzycki.{name}.debug" in packages), None)
+    packages = adb(*device, "shell", "pm", "list", "packages", "eu.mokrzycki.").decode().splitlines()
+    app = next((name for name in ("viewowl", "devlens") if f"package:eu.mokrzycki.{name}.debug" in packages), None)
     if app is None:
         raise CaptureError("Install ViewOwl DEBUG and enable its accessibility service.")
 
-    namespace = f"m.mokrzycki.{app}"
+    namespace = f"eu.mokrzycki.{app}"
     package = f"{namespace}.debug"
     receiver = f"{package}/{namespace}.debug.LiveCaptureReceiver"
     action = f"{namespace}.DEBUG_CAPTURE_LIVE"

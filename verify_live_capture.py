@@ -10,6 +10,9 @@ from pathlib import Path
 from mcp import Client, StdioServerParameters
 
 
+SETTINGS_TASK_FLAGS = "0x10008000"  # FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK
+
+
 async def verify(serial, output, language):
     server = Path(__file__).with_name("viewowl_mcp.py")
     output.mkdir(parents=True, exist_ok=True)
@@ -18,7 +21,10 @@ async def verify(serial, output, language):
     async with Client(StdioServerParameters(command=sys.executable, args=[str(server)])) as client:
         for action, query in zip(("DISPLAY_SETTINGS", "ACCESSIBILITY_SETTINGS"), labels):
             subprocess.run(
-                ["adb", "-s", serial, "shell", "am", "start", "-W", "-a", f"android.settings.{action}"],
+                [
+                    "adb", "-s", serial, "shell", "am", "start", "-W",
+                    "-f", SETTINGS_TASK_FLAGS, "-a", f"android.settings.{action}",
+                ],
                 check=True, capture_output=True, timeout=10,
             )
             result = await client.call_tool("capture_live_screen", {"device": serial})
@@ -42,7 +48,8 @@ async def verify(serial, output, language):
             digest = hashlib.sha256(png).hexdigest()
             captures.append((summary["capture"], digest))
             print(f"{action} title={query}, nodes={summary['node_count']}, png={dimensions}, sha256={digest}")
-        assert captures[0][0] != captures[1][0] and captures[0][1] != captures[1][1]
+        assert captures[0][0] != captures[1][0], "Both actions returned the same capture ID"
+        assert captures[0][1] != captures[1][1], "Both Settings screens returned the same PNG"
         obsolete = await client.call_tool("get_screenshot", {"expected_capture": captures[0][0]})
         assert obsolete.is_error and "capture has changed" in obsolete.content[0].text
         print("PASS: same MCP session, two current Android screens and rejection of the old capture")

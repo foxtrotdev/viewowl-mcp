@@ -56,7 +56,9 @@ jobs:
           base="https://github.com/gitleaks/gitleaks/releases/download/v$version"
           curl -sSfL -o gitleaks.tar.gz "$base/gitleaks_${version}_linux_x64.tar.gz"
           curl -sSfL -o gitleaks_checksums.txt "$base/gitleaks_${version}_checksums.txt"
-          grep " gitleaks_${version}_linux_x64.tar.gz$" gitleaks_checksums.txt | sha256sum -c -
+          checksum="$(grep " gitleaks_${version}_linux_x64.tar.gz$" gitleaks_checksums.txt | cut -d' ' -f1)"
+          test -n "$checksum"
+          echo "$checksum  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
 
       - name: Scan full history for secrets

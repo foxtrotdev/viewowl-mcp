@@ -779,7 +779,7 @@ wheels = [
 [[package]]
 name = "viewowl-mcp"
 version = "0.3.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "mcp" },
 ]

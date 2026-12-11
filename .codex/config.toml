@@ -1,4 +1,0 @@
-[mcp_servers.viewowl]
-command = "uv"
-args = ["run", "--locked", "python", "viewowl_mcp.py"]
-cwd = "."

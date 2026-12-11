@@ -1,62 +1,106 @@
 # ViewOwl MCP
 
-A local MCP server for inspecting Android interfaces. It reads a view tree
-from `report.json` and an optional `screenshot.png` in a capture ZIP.
+Local [MCP](https://modelcontextprotocol.io) server that lets an AI agent read
+an Android screen the same way [ViewOwl](https://github.com/foxtrotdev/viewowl)
+does: app summary, view hierarchy, element properties, and a PNG screenshot.
 
-## Setup
+It reads a capture ZIP produced by the app (`report.json` + `screenshot.png`)
+or pulls the current screen from the phone over ADB.
 
-Install Python 3.11 or later and `uv`, then run these commands from the MCP
-repository.
+## Requirements
+
+- Python 3.11 or later and [uv](https://docs.astral.sh/uv/).
+- `adb` available on `PATH`.
+- A phone with Android 11+ and the **ViewOwl DEBUG** accessibility service
+  enabled, when you want live captures.
+
+## Run
 
 ```sh
-rtk uv sync --locked
-rtk uv run --locked python viewowl_mcp.py
+uv sync --locked
+uv run --locked python viewowl_mcp.py
 ```
 
-In a trusted Codex project, `.codex/config.toml` registers the server as
-`viewowl` with the display name **ViewOwl**. Codex starts the server and
-communicates through stdio.
+The server speaks MCP over stdio. Register it in your MCP client:
 
-## Capture the current screen over ADB
+```json
+{
+  "mcpServers": {
+    "viewowl": {
+      "command": "uv",
+      "args": ["run", "--locked", "python", "viewowl_mcp.py"],
+      "cwd": "/path/to/viewowl-mcp"
+    }
+  }
+}
+```
 
-On the Mac, make `adb` available on the MCP server's PATH. On an unlocked
-phone running Android 11 or later, enable the ViewOwl DEBUG accessibility
-service and open the screen you want to inspect.
+For Codex, the same entry goes into `.codex/config.toml` of the trusted
+project:
 
-- `capture_live_screen` fetches one current screenshot and report. If
-  several devices are connected, set `device` to the model or ADB serial,
-  such as `SM_S938B` for the Galaxy S25 Ultra.
-- `screen_summary`, `search_elements`, `get_element`, and `get_screenshot`
-  read the latest successful capture in the MCP session. Pass a capture ID
-  as `expected_capture` to `get_element` or `get_screenshot` to make sure
-  the result comes from that capture.
-- Call `capture_live_screen` again after changing screens. The server uses
-  `captures/latest.zip` until the first live capture in the session.
+```toml
+[mcp_servers.viewowl]
+command = "uv"
+args = ["run", "--locked", "python", "viewowl_mcp.py"]
+cwd = "/path/to/viewowl-mcp"
+```
 
-## Read an exported capture
+## Tools
 
-In ViewOwl, select **More → Share capture (ZIP)** and place the exported file
-at `captures/latest.zip`. Use `--capture /path/to/capture.zip` to read a
-different archive.
+| Tool | What it does |
+| --- | --- |
+| `capture_live_screen` | Pulls the current screen from the phone over ADB and makes it the active capture. Pass `device` (serial or model) when more than one device is attached. |
+| `screen_summary` | App package, label, activity, screen size, element count, screenshot availability, limitations. |
+| `search_elements` | Finds elements by text, class, view ID, hint, or accessibility description. |
+| `get_element` | Properties, bounds, and ancestors of one element. |
+| `get_screenshot` | The PNG of the active capture as an MCP image block. |
 
-- `screen_summary` returns the app, screen dimensions, element count, and
-  screenshot availability.
-- `search_elements` searches text, IDs, classes, and accessibility labels.
-- `get_element` returns the selected element's properties, bounds, and ancestors.
-- `get_screenshot` returns a PNG as an MCP image block.
+Each search result carries a capture timestamp. Pass it as `expected_capture`
+to `get_element` or `get_screenshot` to fail fast when the screen changed
+between calls.
 
-When replacing a ZIP, pass the capture ID from the search result to
-`get_element` to check that the details come from the same capture. Git
-ignores the `captures/` directory.
+## Live capture over ADB
+
+```text
+Tool: capture_live_screen
+Tool: screen_summary
+Tool: search_elements  query="Bluetooth"
+Tool: get_element      uid=12
+```
+
+Call `capture_live_screen` again after changing screens on the phone. The
+server keeps `captures/latest.zip` as a fallback until the first live capture
+in the session.
+
+## Reading an exported capture
+
+In ViewOwl choose **More → Share capture (ZIP)** and copy the file to
+`captures/latest.zip`, or point the server at any archive:
+
+```sh
+uv run --locked python viewowl_mcp.py --capture /path/to/capture.zip
+```
+
+The `captures/` directory is ignored by Git.
 
 ## Verification
 
 ```sh
-rtk uv run --locked python -m unittest discover
-rtk uv run --locked python verify_capture.py captures/latest.zip \
+uv run --locked python -m unittest discover
+uv run --locked python verify_capture.py captures/latest.zip \
   --package com.android.settings --query brightness
 ```
 
-For the second command, use the package and text visible in your capture.
-The test communicates over MCP stdio and compares the returned PNG with
-the one in the ZIP.
+The unit tests cover the ZIP reader, search, element details, screenshot
+handling, and the MCP handshake. The second command exercises the real stdio
+server against a capture and compares the returned PNG with the one in the ZIP.
+
+## Limitations
+
+- `FLAG_SECURE` windows capture as black, both live and in the exported PNG.
+- The server is read-only: it never taps, scrolls, or changes the inspected app.
+- Live capture needs the ADB connection and an unlocked screen.
+
+## License
+
+[MIT](LICENSE). ViewOwl app: [github.com/foxtrotdev/viewowl](https://github.com/foxtrotdev/viewowl).

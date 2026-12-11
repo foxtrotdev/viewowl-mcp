@@ -16,6 +16,23 @@ W zaufanym projekcie Codex serwer `devlens` jest dostępny przez
 projektową konfigurację `.codex/config.toml`. Klient uruchamia proces
 i komunikuje się z nim przez stdio.
 
+## Aktualny ekran przez ADB
+
+Na Macu `adb` musi być dostępne w PATH procesu MCP. Na odblokowanym
+telefonie z Androidem 11 lub nowszym włącz usługę dostępności DevLens DEBUG
+i otwórz ekran aplikacji.
+
+- `capture_live_screen` pobiera jeden aktualny zrzut i raport. Jeśli
+  podłączono kilka urządzeń, podaj model lub serial w argumencie `device`,
+  np. `SM_S938B` dla Galaxy S25 Ultra.
+- `screen_summary`, `search_elements`, `get_element` i `get_screenshot`
+  używają najnowszego udanego przechwycenia w tej sesji MCP. Do
+  `get_element` i `get_screenshot` można przekazać identyfikator przechwycenia
+  jako `expected_capture`.
+- Wywołaj `capture_live_screen` ponownie po przejściu na inny ekran.
+  Paczka `captures/latest.zip` jest źródłem przed pierwszym przechwyceniem
+  live w danej sesji.
+
 ## Odczyt przechwycenia
 
 Umieść paczkę z **More → Share capture (ZIP)** w `captures/latest.zip`.

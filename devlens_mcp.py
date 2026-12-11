@@ -1,11 +1,16 @@
 import argparse
+import io
 import json
+import re
+import subprocess
+import threading
 import zipfile
 from pathlib import Path
 from typing import Annotated, Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -15,6 +20,11 @@ MAX_ENTRY_BYTES = 32 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 DEFAULT_CAPTURE = Path(__file__).resolve().parent / "captures" / "latest.zip"
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+DEBUG_PACKAGE = "com.pc.devlens.debug"
+LIVE_RECEIVER = f"{DEBUG_PACKAGE}/com.pc.devlens.debug.LiveCaptureReceiver"
+LIVE_ACTION = "com.pc.devlens.DEBUG_CAPTURE_LIVE"
+LIVE_REPLY = re.compile(rb'^Broadcast completed: result=(-?\d+)(?:, data="([^"\r\n]*)")?', re.M)
+LIVE_ZIP = re.compile(rb"live-[a-f0-9]{32}\.zip")
 
 
 class CaptureError(ValueError):
@@ -23,7 +33,7 @@ class CaptureError(ValueError):
 
 def read_entry(path, name):
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(io.BytesIO(path) if isinstance(path, bytes) else path) as archive:
             matches = [entry for entry in archive.infolist() if entry.filename == name]
             if not matches:
                 raise CaptureError(f"The capture does not include {name}.")
@@ -121,49 +131,135 @@ def element_details(report, uid):
     }
 
 
+def adb(*arguments):
+    try:
+        return subprocess.run(
+            ["adb", *arguments], capture_output=True, check=True, timeout=12,
+        ).stdout
+    except FileNotFoundError as error:
+        raise CaptureError("Install Android platform-tools and put adb on the MCP server's PATH.") from error
+    except subprocess.TimeoutExpired as error:
+        raise CaptureError("The Android device stopped responding over ADB. Reconnect and retry.") from error
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise CaptureError("ADB could not read from the Android device. Check the connection and DevLens DEBUG.") from error
+
+
+def adb_device(device):
+    connected = []
+    for line in adb("devices", "-l").decode(errors="replace").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] == "device":
+            model = next((field[6:] for field in fields[2:] if field.startswith("model:")), "")
+            connected.append((fields[0], model))
+    matches = [
+        serial for serial, model in connected
+        if device is None or device in (serial, model)
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    choices = ", ".join(f"{serial} ({model})" if model else serial for serial, model in connected)
+    if not choices:
+        raise CaptureError("No authorized Android device is connected over ADB.")
+    raise CaptureError(f"Specify one connected device by serial or model. Available devices: {choices}.")
+
+
+def live_zip(serial):
+    device = ("-s", serial)
+    reply = adb(*device, "shell", "am", "broadcast", "-n", LIVE_RECEIVER, "-a", LIVE_ACTION)
+    match = LIVE_REPLY.search(reply)
+    if not match:
+        raise CaptureError("No live capture response. Install a DevLens DEBUG build with MCP live support.")
+    code, data = match.groups()
+    if code != b"-1" or not data or not LIVE_ZIP.fullmatch(data):
+        reason = data.decode(errors="replace") if code == b"0" and data else None
+        raise CaptureError(reason or "Live capture unavailable. Install the latest DevLens DEBUG and enable its accessibility service.")
+    path = f"cache/devlens-live/{data.decode('ascii')}"
+    try:
+        bundle = adb(*device, "exec-out", "run-as", DEBUG_PACKAGE, "cat", path)
+        if len(bundle) > 2 * MAX_ENTRY_BYTES:
+            raise CaptureError("The live capture is too large.")
+        return bundle
+    finally:
+        try:
+            adb(*device, "shell", "run-as", DEBUG_PACKAGE, "rm", "-f", path)
+        except CaptureError:
+            pass
+
+
+def summarize(report):
+    app = report.get("app") or {}
+    return {
+        "capture": report["capturedAt"],
+        "package": report.get("targetPackage"),
+        "activity": report.get("activityClass"),
+        "app_label": app.get("label"),
+        "selected_uid": report.get("selectedUid"),
+        "screen": report.get("device"),
+        "node_count": report.get("nodeCount"),
+        "has_screenshot": report.get("screenshotPath") == SCREENSHOT_NAME,
+        "limitations": report.get("limitations", []),
+    }
+
+
 def create_server(capture):
     server = MCPServer("DevLens")
+    live = None
+    capture_lock = threading.Lock()
 
-    def report_for(expected_capture):
-        report = read_report(capture)
+    def report_for(bundle, expected_capture):
+        report = read_report(bundle)
         if expected_capture is not None and report["capturedAt"] != expected_capture:
-            raise CaptureError("The capture has changed. Read the screen summary and search again.")
+            raise ToolError("The capture has changed. Read the screen summary and search again.")
         return report
 
     @server.tool(annotations=READ_ONLY)
     def screen_summary() -> dict[str, Any]:
-        """Summarize the current DevLens capture. Bounds are in screen pixels."""
-        report = report_for(None)
-        app = report.get("app") or {}
+        """Summarize the last successful DevLens capture. Bounds are in screen pixels."""
+        cached = live
         return {
-            "capture": report["capturedAt"],
-            "package": report.get("targetPackage"),
-            "activity": report.get("activityClass"),
-            "app_label": app.get("label"),
-            "selected_uid": report.get("selectedUid"),
-            "screen": report.get("device"),
-            "node_count": report.get("nodeCount"),
-            "has_screenshot": report.get("screenshotPath") == SCREENSHOT_NAME,
-            "limitations": report.get("limitations", []),
+            **summarize(report_for(cached or capture, None)),
+            "source": "live" if cached is not None else "zip",
         }
+
+    @server.tool(annotations=READ_ONLY)
+    def capture_live_screen(device: str | None = None) -> dict[str, Any]:
+        """Capture the current Android screen over ADB and use it for subsequent inspection tools.
+
+        Specify the ADB serial or Android model when multiple devices are connected.
+        The user can change screens on the phone and call this tool again.
+        """
+        nonlocal live
+        with capture_lock:
+            try:
+                serial = adb_device(device)
+                bundle = live_zip(serial)
+                summary = summarize(read_report(bundle))
+                read_screenshot(bundle)
+            except CaptureError as error:
+                raise ToolError(str(error)) from error
+            live = bundle
+            return {**summary, "source": "live", "device": serial}
 
     @server.tool(annotations=READ_ONLY)
     def search_elements(query: str, limit: Annotated[int, Field(ge=1, le=100)] = 20,
                         visible_only: bool = True) -> dict[str, Any]:
         """Find elements by text, class, view ID, hint, or accessibility description."""
-        report = report_for(None)
+        report = report_for(live or capture, None)
         return {"capture": report["capturedAt"], "elements": find_elements(report, query, limit, visible_only)}
 
     @server.tool(annotations=READ_ONLY)
     def get_element(uid: int, expected_capture: int | None = None) -> dict[str, Any]:
         """Read an element and its ancestors. Use the capture timestamp returned by search."""
-        report = report_for(expected_capture)
+        report = report_for(live or capture, expected_capture)
         return {"capture": report["capturedAt"], **element_details(report, uid)}
 
     @server.tool(annotations=READ_ONLY)
-    def get_screenshot() -> Image:
-        """Return the PNG from the current capture as MCP image content."""
-        return Image(data=read_screenshot(capture), format="png")
+    def get_screenshot(expected_capture: int | None = None) -> Image:
+        """Return the PNG from the current capture. Pass its timestamp to reject changed captures."""
+        bundle = live or capture
+        if expected_capture is not None:
+            report_for(bundle, expected_capture)
+        return Image(data=read_screenshot(bundle), format="png")
 
     return server
 

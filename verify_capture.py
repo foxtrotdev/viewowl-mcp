@@ -16,7 +16,7 @@ async def verify(capture, expected_package, query):
     async with Client(connection) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools.tools}
-        assert names == {"screen_summary", "search_elements", "get_element", "get_screenshot"}
+        assert names == {"screen_summary", "search_elements", "get_element", "get_screenshot", "capture_live_screen"}
         print(f"MCP handshake: {len(names)} tools")
 
         result = await client.call_tool("screen_summary", {})

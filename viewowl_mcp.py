@@ -265,7 +265,11 @@ def create_server(capture):
         bundle = live or capture
         if expected_capture is not None:
             report_for(bundle, expected_capture)
-        return Image(data=read_screenshot(bundle), format="png")
+        try:
+            png = read_screenshot(bundle)
+        except CaptureError as error:
+            raise ToolError(str(error)) from error
+        return Image(data=png, format="png")
 
     return server
 

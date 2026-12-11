@@ -1,10 +1,13 @@
 import asyncio
 import base64
 import json
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+
+from mcp import Client, StdioServerParameters
 
 from viewowl_mcp import CaptureError, element_details, find_elements, read_report, read_screenshot
 from verify_capture import verify
@@ -61,6 +64,24 @@ class CaptureTest(unittest.TestCase):
         self.write()
         with self.assertRaises(CaptureError):
             read_report(self.path)
+
+    def test_stdio_explains_missing_optional_screenshot(self):
+        self.write()
+
+        async def check():
+            server = Path(__file__).with_name("viewowl_mcp.py")
+            connection = StdioServerParameters(command=sys.executable, args=[str(server), "--capture", str(self.path)])
+            async with Client(connection) as client:
+                summary = await client.call_tool("screen_summary", {})
+                self.assertFalse(summary.structured_content["has_screenshot"])
+                image = await client.call_tool("get_screenshot", {"expected_capture": 17})
+                self.assertTrue(image.is_error)
+                self.assertIn("does not include screenshot.png", image.content[0].text)
+                found = await client.call_tool("search_elements", {"query": "Notifications"})
+                self.assertEqual(2, found.structured_content["elements"][0]["uid"])
+
+        asyncio.run(check())
+
     def test_stdio_delivers_structured_details_and_the_png(self):
         self.report["screenshotPath"] = "screenshot.png"
         self.report["nodeCount"] = 4

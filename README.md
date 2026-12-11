@@ -4,7 +4,7 @@ Local [MCP](https://modelcontextprotocol.io) server that lets an AI agent read
 an Android screen the same way [ViewOwl](https://github.com/foxtrotdev/viewowl)
 does: app summary, view hierarchy, element properties, and a PNG screenshot.
 
-It reads a capture ZIP produced by the app (`report.json` + `screenshot.png`)
+It reads a capture ZIP produced by the app (`report.json` and an optional `screenshot.png`)
 or pulls the current screen from the phone over ADB.
 
 ## Requirements
@@ -80,6 +80,9 @@ In ViewOwl choose **More → Share capture (ZIP)** and copy the file to
 ```sh
 uv run --locked python viewowl_mcp.py --capture /path/to/capture.zip
 ```
+
+On Android 8–10 the ZIP contains the report without a PNG. When `screen_summary`
+reports `has_screenshot: false`, use `search_elements` and `get_element` to inspect the view tree.
 
 The `captures/` directory is ignored by Git.
 

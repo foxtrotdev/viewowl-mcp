@@ -1,53 +1,54 @@
 # DevLens MCP
 
-Lokalny serwer MCP do analizy zrzutów interfejsu Androida. Odczytuje plik
-ZIP ze strukturą widoków w `report.json` i opcjonalnym obrazem `screenshot.png`.
+A local MCP server for inspecting Android interfaces. It reads a view tree
+from `report.json` and an optional `screenshot.png` in a capture ZIP.
 
-## Uruchomienie
+## Setup
 
-Wymagania to Python 3.11+ i `uv`. Polecenia uruchamiaj z katalogu MCP.
+Install Python 3.11 or later and `uv`, then run these commands from the MCP
+repository.
 
 ```sh
 rtk uv sync --locked
 rtk uv run --locked python devlens_mcp.py
 ```
 
-W zaufanym projekcie Codex serwer `devlens` jest dostępny przez
-projektową konfigurację `.codex/config.toml`. Klient uruchamia proces
-i komunikuje się z nim przez stdio.
+In a trusted Codex project, `.codex/config.toml` registers the server as
+`devlens`. Codex starts the server and communicates through stdio.
 
-## Aktualny ekran przez ADB
+## Capture the current screen over ADB
 
-Na Macu `adb` musi być dostępne w PATH procesu MCP. Na odblokowanym
-telefonie z Androidem 11 lub nowszym włącz usługę dostępności DevLens DEBUG
-i otwórz ekran aplikacji.
+On the Mac, make `adb` available on the MCP server's PATH. On an unlocked
+phone running Android 11 or later, enable the DevLens DEBUG accessibility
+service and open the screen you want to inspect.
 
-- `capture_live_screen` pobiera jeden aktualny zrzut i raport. Jeśli
-  podłączono kilka urządzeń, podaj model lub serial w argumencie `device`,
-  np. `SM_S938B` dla Galaxy S25 Ultra.
-- `screen_summary`, `search_elements`, `get_element` i `get_screenshot`
-  używają najnowszego udanego przechwycenia w tej sesji MCP. Do
-  `get_element` i `get_screenshot` można przekazać identyfikator przechwycenia
-  jako `expected_capture`.
-- Wywołaj `capture_live_screen` ponownie po przejściu na inny ekran.
-  Paczka `captures/latest.zip` jest źródłem przed pierwszym przechwyceniem
-  live w danej sesji.
+- `capture_live_screen` fetches one current screenshot and report. If
+  several devices are connected, set `device` to the model or ADB serial,
+  such as `SM_S938B` for the Galaxy S25 Ultra.
+- `screen_summary`, `search_elements`, `get_element`, and `get_screenshot`
+  read the latest successful capture in the MCP session. Pass a capture ID
+  as `expected_capture` to `get_element` or `get_screenshot` to make sure
+  the result comes from that capture.
+- Call `capture_live_screen` again after changing screens. The server uses
+  `captures/latest.zip` until the first live capture in the session.
 
-## Odczyt przechwycenia
+## Read an exported capture
 
-Umieść paczkę z **More → Share capture (ZIP)** w `captures/latest.zip`.
-Do odczytu innej paczki dopisz `--capture /ścieżka/przechwycenie.zip`.
+In DevLens, select **More → Share capture (ZIP)** and place the exported file
+at `captures/latest.zip`. Use `--capture /path/to/capture.zip` to read a
+different archive.
 
-- `screen_summary` zwraca aplikację, rozmiar ekranu, liczbę elementów i dostępność zrzutu.
-- `search_elements` szuka po tekście, identyfikatorze, klasie i etykietach dostępności.
-- `get_element` zwraca właściwości, granice i przodków wskazanego elementu.
-- `get_screenshot` zwraca PNG w bloku obrazu MCP.
+- `screen_summary` returns the app, screen dimensions, element count, and
+  screenshot availability.
+- `search_elements` searches text, IDs, classes, and accessibility labels.
+- `get_element` returns the selected element's properties, bounds, and ancestors.
+- `get_screenshot` returns a PNG as an MCP image block.
 
-Przy podmianie ZIP wynik wyszukiwania zawiera czas przechwycenia, który
-`get_element` może sprawdzić przed zwróceniem szczegółów. Katalog
-`captures/` jest ignorowany przez Git.
+When replacing a ZIP, pass the capture ID from the search result to
+`get_element` to check that the details come from the same capture. Git
+ignores the `captures/` directory.
 
-## Weryfikacja
+## Verification
 
 ```sh
 rtk uv run --locked python -m unittest discover
@@ -55,5 +56,6 @@ rtk uv run --locked python verify_capture.py captures/latest.zip \
   --package com.android.settings --query brightness
 ```
 
-W drugim poleceniu użyj pakietu i tekstu widocznego na przechwyconym ekranie.
-Test przechodzi przez MCP stdio i porównuje zwrócony PNG z paczką.
+For the second command, use the package and text visible in your capture.
+The test communicates over MCP stdio and compares the returned PNG with
+the one in the ZIP.

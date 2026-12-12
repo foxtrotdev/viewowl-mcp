@@ -82,6 +82,18 @@ Call `capture_live_screen` again after changing screens on the phone. The
 server keeps `captures/latest.zip` as a fallback until the first live capture
 in the session.
 
+When a run on the device ends, the debug ViewOwl build can tell the owner that
+the phone is free:
+
+```sh
+adb shell "am broadcast -n eu.mokrzycki.viewowl.debug/eu.mokrzycki.viewowl.debug.TestStatusReceiver \
+  -a eu.mokrzycki.viewowl.DEBUG_STATUS --es message 'Tests finished — the phone is free to use'"
+```
+
+Send it while ViewOwl is in the foreground; One UI drops broadcasts aimed at a
+manifest receiver in a background app. The same message is throttled to one
+toast per ten seconds.
+
 ## Reading an exported capture
 
 In ViewOwl choose **More → Share capture (ZIP)** and copy the file to

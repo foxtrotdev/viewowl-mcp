@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+Features
+
+• `measure_elements` reports the horizontal and vertical distance between two elements in dp, with the same rules as measure mode in the app.
+• `lint_findings` lists the offline accessibility and layout findings stored in the capture.
+
 ## 0.3.0
 
 Features

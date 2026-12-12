@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+Features
+
+• `list_devices` shows the connected Android devices with serial, model and state.
+• `get_hierarchy` returns the visible view tree below one element up to a chosen depth.
+
 ## 0.4.0
 
 Features

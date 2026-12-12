@@ -328,6 +328,46 @@ def lint(report, limit):
     }
 
 
+def parse_devices(output):
+    devices = []
+    for line in output.decode(errors="replace").splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        model = next((field[6:] for field in fields[2:] if field.startswith("model:")), "")
+        devices.append({
+            "serial": fields[0],
+            "model": model or None,
+            "state": fields[1],
+        })
+    return devices
+
+
+def hierarchy(report, uid, depth):
+    nodes = node_index(report)
+    node = nodes.get(uid)
+    if node is None:
+        raise CaptureError("Unknown element. Search the screen again and use the current uids.")
+
+    def walk(current, level):
+        summary = node_summary(current)
+        if level < depth:
+            children = [
+                walk(child, level + 1)
+                for child in current.get("children") or []
+                if child.get("visible", True)
+            ]
+            if children:
+                summary["children"] = children
+        return summary
+
+    return {
+        "capture": report["capturedAt"],
+        "depth": depth,
+        "root": walk(node, 0),
+    }
+
+
 def create_server(capture):
     server = MCPServer("viewowl", title="ViewOwl")
     live = None
@@ -338,6 +378,24 @@ def create_server(capture):
         if expected_capture is not None and report["capturedAt"] != expected_capture:
             raise ToolError("The capture has changed. Read the screen summary and search again.")
         return report
+
+    @server.tool(annotations=READ_ONLY)
+    def list_devices() -> dict[str, Any]:
+        """List the Android devices connected over ADB, with serial, model and state."""
+        try:
+            output = adb("devices", "-l")
+        except CaptureError as error:
+            raise ToolError(str(error)) from error
+        return {"devices": parse_devices(output)}
+
+    @server.tool(annotations=READ_ONLY)
+    def get_hierarchy(uid: int, depth: Annotated[int, Field(ge=1, le=6)] = 2) -> dict[str, Any]:
+        """Read the visible part of the view tree below one element, up to depth levels."""
+        report = report_for(live or capture, None)
+        try:
+            return hierarchy(report, uid, depth)
+        except CaptureError as error:
+            raise ToolError(str(error)) from error
 
     @server.tool(annotations=READ_ONLY)
     def measure_elements(uid_a: int, uid_b: int) -> dict[str, Any]:

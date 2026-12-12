@@ -21,6 +21,7 @@ async def verify(capture, expected_package, query):
         assert names == {
             "screen_summary", "search_elements", "get_element", "get_screenshot",
             "capture_live_screen", "measure_elements", "lint_findings",
+            "list_devices", "get_hierarchy",
         }
         print(f"MCP handshake: {client.server_info.title} ({client.server_info.name}), {len(names)} tools")
 

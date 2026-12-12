@@ -13,8 +13,10 @@ from viewowl_mcp import (
     CaptureError,
     element_details,
     find_elements,
+    hierarchy,
     lint,
     measure,
+    parse_devices,
     read_report,
     read_screenshot,
 )
@@ -58,6 +60,33 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual([1], [node["uid"] for node in element_details(report, 2)["ancestors"]])
         self.assertEqual([], find_elements(report, "secret", 10, True))
         self.assertNotIn("text", element_details(report, 4)["element"])
+
+    def test_parse_devices_reports_serial_model_and_state(self):
+        output = (
+            b"List of devices attached\n"
+            b"R5CY82CJT7K device product:pa3q model:SM_S938B transport_id:1\n"
+            b"emulator-5554 device product:sdk model:sdk_gphone64 transport_id:2\n"
+            b"1234 unauthorized\n"
+        )
+
+        devices = parse_devices(output)
+
+        self.assertEqual(3, len(devices))
+        self.assertEqual({"serial": "R5CY82CJT7K", "model": "SM_S938B", "state": "device"}, devices[0])
+        self.assertEqual("unauthorized", devices[2]["state"])
+
+    def test_hierarchy_returns_the_subtree_up_to_depth(self):
+        report = self.report
+        result = hierarchy(report, 1, 1)
+
+        self.assertEqual(1, result["root"]["uid"])
+        children = result["root"]["children"]
+        self.assertEqual([2, 4], [child["uid"] for child in children])
+        self.assertNotIn("children", children[0])
+
+    def test_hierarchy_rejects_unknown_elements(self):
+        with self.assertRaises(CaptureError):
+            hierarchy(self.report, 99, 2)
 
     def test_measure_reports_padding_for_nested_elements(self):
         report = {

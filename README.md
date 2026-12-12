@@ -63,6 +63,8 @@ cwd = "/path/to/viewowl-mcp"
 | `screen_summary` | App package, label, activity, screen size, element count, screenshot availability, limitations. |
 | `search_elements` | Finds elements by text, class, view ID, hint, or accessibility description. |
 | `get_element` | Properties, bounds, and ancestors of one element. |
+| `measure_elements` | Horizontal and vertical distance in dp between two elements, with the same rules as measure mode in the app. |
+| `lint_findings` | Offline accessibility and layout findings stored in the capture. |
 | `get_screenshot` | The PNG of the active capture as an MCP image block. |
 
 Each search result carries a capture timestamp. Pass it as `expected_capture`

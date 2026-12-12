@@ -9,7 +9,15 @@ from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
-from viewowl_mcp import CaptureError, element_details, find_elements, read_report, read_screenshot
+from viewowl_mcp import (
+    CaptureError,
+    element_details,
+    find_elements,
+    lint,
+    measure,
+    read_report,
+    read_screenshot,
+)
 from verify_capture import verify
 
 
@@ -50,6 +58,48 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual([1], [node["uid"] for node in element_details(report, 2)["ancestors"]])
         self.assertEqual([], find_elements(report, "secret", 10, True))
         self.assertNotIn("text", element_details(report, 4)["element"])
+
+    def test_measure_reports_padding_for_nested_elements(self):
+        report = {
+            "capturedAt": 5,
+            "device": {"density": 2.0},
+            "windows": [{"root": {"uid": 1, "bounds": [0, 0, 1000, 600],
+                                   "children": [{"uid": 2, "bounds": [100, 50, 400, 150]}]}}],
+        }
+
+        result = measure(report, 1, 2)
+
+        self.assertEqual(4, len(result["lines"]))
+        self.assertEqual({"W", "H"}, {line["axis"] for line in result["lines"]})
+        self.assertTrue(all(line["dp"] > 0 for line in result["lines"]))
+
+    def test_measure_reports_one_gap_between_neighbours(self):
+        report = {
+            "capturedAt": 6,
+            "device": {"density": 2.0},
+            "windows": [{"root": {"uid": 1, "bounds": [0, 0, 200, 40],
+                                   "children": [{"uid": 2, "bounds": [0, 60, 200, 100]}]}}],
+        }
+
+        result = measure(report, 1, 2)
+
+        self.assertEqual(1, len(result["lines"]))
+        self.assertEqual("H", result["lines"][0]["axis"])
+        self.assertEqual(10.0, result["lines"][0]["dp"])
+
+    def test_measure_rejects_unknown_elements(self):
+        report = {"capturedAt": 7, "windows": [{"root": {"uid": 1, "bounds": [0, 0, 10, 10]}}]}
+
+        with self.assertRaises(CaptureError):
+            measure(report, 1, 99)
+
+    def test_lint_returns_the_capture_findings(self):
+        report = {"capturedAt": 9, "nodeCount": 2, "lint": [{"id": "small-touch-2", "title": "Small touch target"}]}
+
+        result = lint(report, 10)
+
+        self.assertEqual(1, result["count"])
+        self.assertEqual("small-touch-2", result["issues"][0]["id"])
 
     def test_screenshot_is_read_from_the_bundle_and_ignores_report_paths(self):
         self.report["screenshotPath"] = "/phone/cache/screenshot.png"

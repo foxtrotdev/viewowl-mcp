@@ -207,6 +207,127 @@ def summarize(report):
     }
 
 
+def node_index(report):
+    nodes = {}
+
+    def walk(node):
+        uid = node.get("uid")
+        if isinstance(uid, int):
+            nodes[uid] = node
+        for child in node.get("children") or []:
+            walk(child)
+
+    for window in report.get("windows") or []:
+        root = window.get("root")
+        if isinstance(root, dict):
+            walk(root)
+    return nodes
+
+
+def bounds_of(node):
+    bounds = node.get("bounds")
+    if isinstance(bounds, dict):
+        return (bounds["left"], bounds["top"], bounds["right"], bounds["bottom"])
+    if isinstance(bounds, (list, tuple)) and len(bounds) == 4:
+        return tuple(bounds)
+    return None
+
+
+def _relation(a_low, a_high, b_low, b_high):
+    if a_high <= b_low or b_high <= a_low:
+        return "disjoint"
+    if b_low >= a_low and b_high <= a_high:
+        return "nested"
+    if a_low >= b_low and a_high <= b_high:
+        return "nested"
+    return "partial"
+
+
+def _midpoint(a_low, a_high, b_low, b_high):
+    low, high = max(a_low, b_low), min(a_high, b_high)
+    return low + (high - low) // 2
+
+
+def measurement_lines(first, second):
+    """Mirrors the measure mode of the app: lines only in free space."""
+    a = (first[0], first[1], first[2], first[3])
+    b = (second[0], second[1], second[2], second[3])
+    horizontal = _relation(a[0], a[2], b[0], b[2])
+    vertical = _relation(a[1], a[3], b[1], b[3])
+    x = _midpoint(a[0], a[2], b[0], b[2])
+    y = _midpoint(a[1], a[3], b[1], b[3])
+    lines = []
+    if vertical == "disjoint" and horizontal == "disjoint":
+        left = b[2] <= a[0]
+        above = b[3] <= a[1]
+        second_x = b[0] if left else b[2]
+        first_x = a[2] if left else a[0]
+        second_y = b[1] if above else b[3]
+        first_y = a[3] if above else a[1]
+        lines.append(((second_x, second_y), (first_x, second_y)))
+        lines.append(((first_x, second_y), (first_x, first_y)))
+    elif vertical == "disjoint":
+        if b[1] >= a[3]:
+            lines.append(((x, b[1]), (x, a[3])))
+        else:
+            lines.append(((x, b[3]), (x, a[1])))
+    elif horizontal == "disjoint":
+        if b[0] >= a[2]:
+            lines.append(((b[0], y), (a[2], y)))
+        else:
+            lines.append(((b[2], y), (a[0], y)))
+    elif vertical == "nested" and horizontal == "nested":
+        lines.append(((x, max(a[1], b[1])), (x, min(a[1], b[1]))))
+        lines.append(((x, min(a[3], b[3])), (x, max(a[3], b[3]))))
+        lines.append(((max(a[0], b[0]), y), (min(a[0], b[0]), y)))
+        lines.append(((min(a[2], b[2]), y), (max(a[2], b[2]), y)))
+    return [line for line in lines if line[0] != line[1]]
+
+
+def measure(report, uid_a, uid_b):
+    nodes = node_index(report)
+    first = nodes.get(uid_a)
+    second = nodes.get(uid_b)
+    if first is None or second is None:
+        raise CaptureError("Unknown element. Search the screen again and use the current uids.")
+    first_bounds = bounds_of(first)
+    second_bounds = bounds_of(second)
+    if first_bounds is None or second_bounds is None:
+        raise CaptureError("One of the elements has no bounds in this capture.")
+    density = float((report.get("device") or {}).get("density") or 1.0)
+    lines = measurement_lines(first_bounds, second_bounds)
+    return {
+        "capture": report["capturedAt"],
+        "density": density,
+        "first": {"uid": uid_a, "bounds": list(first_bounds)},
+        "second": {"uid": uid_b, "bounds": list(second_bounds)},
+        "edges": {
+            key: second_bounds[index] - first_bounds[index]
+            for index, key in enumerate(("left", "top", "right", "bottom"))
+        },
+        "lines": [
+            {
+                "axis": "W" if start[1] == end[1] else "H",
+                "from": list(start),
+                "to": list(end),
+                "px": abs(end[0] - start[0]) + abs(end[1] - start[1]),
+                "dp": round((abs(end[0] - start[0]) + abs(end[1] - start[1])) / density, 1),
+            }
+            for start, end in lines
+        ],
+    }
+
+
+def lint(report, limit):
+    issues = report.get("lint") or []
+    return {
+        "capture": report["capturedAt"],
+        "node_count": report.get("nodeCount"),
+        "count": len(issues),
+        "issues": issues[:limit],
+    }
+
+
 def create_server(capture):
     server = MCPServer("viewowl", title="ViewOwl")
     live = None
@@ -217,6 +338,27 @@ def create_server(capture):
         if expected_capture is not None and report["capturedAt"] != expected_capture:
             raise ToolError("The capture has changed. Read the screen summary and search again.")
         return report
+
+    @server.tool(annotations=READ_ONLY)
+    def measure_elements(uid_a: int, uid_b: int) -> dict[str, Any]:
+        """Measure the horizontal and vertical distance between two elements in dp.
+
+        Uses the same rules as measure mode in the app: nested elements report the
+        padding on all four sides, neighbours report the gap between the facing
+        edges, and elements apart on both axes report the horizontal and vertical
+        component. Values are screen pixels and dp.
+        """
+        report = report_for(live or capture, None)
+        try:
+            return measure(report, uid_a, uid_b)
+        except CaptureError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(annotations=READ_ONLY)
+    def lint_findings(limit: Annotated[int, Field(ge=1, le=250)] = 50) -> dict[str, Any]:
+        """Offline accessibility and layout findings from the current capture."""
+        report = report_for(live or capture, None)
+        return lint(report, limit)
 
     @server.tool(annotations=READ_ONLY)
     def screen_summary() -> dict[str, Any]:
